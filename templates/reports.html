@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Reports &amp; month comparison</h1>
+
+<div class="row g-3 mb-3" data-chart>
+  <div class="col-lg-6"><div class="card p-3"><h2 class="h6">Units per month</h2>
+    <div class="chart-box small"><canvas id="unitsChart"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="card p-3"><h2 class="h6">Estimated bill per month</h2>
+    <div class="chart-box small"><canvas id="billChart"></canvas></div></div></div>
+</div>
+
+<div class="card p-4">
+  <h2 class="h5">Compare two months</h2>
+  {% if records|length < 2 %}
+    <p class="text-muted mb-0">Add at least two monthly records to compare them.
+    <a href="{{ url_for('add_edit') }}">Add a reading</a></p>
+  {% else %}
+  <form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-sm-4"><label class="form-label">Month A</label>
+      <select name="a" class="form-select">{% for r in records %}
+        <option value="{{ r.month }}" {{ 'selected' if r.month == a }}>{{ r.month|month_label }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4"><label class="form-label">Month B</label>
+      <select name="b" class="form-select">{% for r in records %}
+        <option value="{{ r.month }}" {{ 'selected' if r.month == b }}>{{ r.month|month_label }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4"><button class="btn btn-brand w-100">Compare</button></div>
+  </form>
+  {% if comparison %}
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <table class="table table-bordered align-middle mb-0">
+        <thead class="table-light"><tr><th></th><th class="text-end">{{ comparison.a.month|month_label }}</th>
+          <th class="text-end">{{ comparison.b.month|month_label }}</th><th class="text-end">Difference</th></tr></thead>
+        <tbody>
+          <tr><td>Units (kWh)</td><td class="text-end">{{ comparison.a.units|num }}</td><td class="text-end">{{ comparison.b.units|num }}</td>
+            <td class="text-end {{ 'up' if comparison.units_diff > 0 else 'down' }}">{{ '+' if comparison.units_diff > 0 }}{{ comparison.units_diff|num }}
+              {% if comparison.units_pct is not none %}({{ '+' if comparison.units_pct > 0 }}{{ comparison.units_pct }}%){% endif %}</td></tr>
+          <tr><td>Estimated bill (Rs)</td><td class="text-end">{{ comparison.a.bill|money }}</td><td class="text-end">{{ comparison.b.bill|money }}</td>
+            <td class="text-end {{ 'up' if comparison.bill_diff > 0 else 'down' }}">{{ '+' if comparison.bill_diff > 0 }}{{ comparison.bill_diff|money }}
+              {% if comparison.bill_pct is not none %}({{ '+' if comparison.bill_pct > 0 }}{{ comparison.bill_pct }}%){% endif %}</td></tr>
+          <tr><td>Status</td><td class="text-end"><span class="badge badge-{{ comparison.a.status }}">{{ comparison.a.status }}</span></td>
+            <td class="text-end"><span class="badge badge-{{ comparison.b.status }}">{{ comparison.b.status }}</span></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="col-lg-6"><div class="chart-box small"><canvas id="compareChart"></canvas></div></div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{% if comparison %}
+<script>
+window.COMPARE_DATA = {
+  a: { label: {{ (comparison.a.month|month_label)|tojson }}, units: {{ comparison.a.units }}, bill: {{ comparison.a.bill }} },
+  b: { label: {{ (comparison.b.month|month_label)|tojson }}, units: {{ comparison.b.units }}, bill: {{ comparison.b.bill }} }
+};
+</script>
+{% endif %}
+{% endblock %}

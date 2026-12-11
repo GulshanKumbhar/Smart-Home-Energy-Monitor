@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Bill Calculator{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-6">
+<div class="card p-4">
+  <h1 class="h4">Bill calculator</h1>
+  <p class="text-muted small">Try a &ldquo;what-if&rdquo; estimate using your current tariff. Nothing is saved.</p>
+  <form method="get" class="d-flex gap-2 mb-3">
+    <input type="number" step="0.01" min="0" name="units" class="form-control" placeholder="Units (kWh)" value="{{ units }}" required>
+    <button class="btn btn-brand">Estimate</button>
+  </form>
+  <div class="small mb-3">
+    {% if last_units is not none %}<a href="{{ url_for('calculator', units=last_units) }}">Use my latest month ({{ last_units|num }} units)</a> &middot;{% endif %}
+    <a href="{{ url_for('tariff_page') }}">Edit tariff</a>
+  </div>
+  {% if result %}
+  <table class="table table-sm mb-0">
+    <thead><tr><th>Slab</th><th class="text-end">Units</th><th class="text-end">Rate</th><th class="text-end">Amount (Rs)</th></tr></thead>
+    <tbody>
+    {% for s in result.slabs if s.units > 0 %}
+      <tr><td>{{ s.label }}</td><td class="text-end">{{ s.units|num }}</td><td class="text-end">{{ s.rate }}</td><td class="text-end">{{ s.amount|money }}</td></tr>
+    {% endfor %}
+      <tr><td colspan="3">Energy charge</td><td class="text-end">{{ result.energy_charge|money }}</td></tr>
+      <tr><td colspan="3">Fixed charge</td><td class="text-end">{{ result.fixed_charge|money }}</td></tr>
+      <tr><td colspan="3">Duty</td><td class="text-end">{{ result.duty|money }}</td></tr>
+      <tr class="fw-semibold table-light"><td colspan="3">Estimated total</td><td class="text-end">{{ result.total|money }}</td></tr>
+    </tbody>
+  </table>
+  {% endif %}
+</div></div></div>
+{% endblock %}

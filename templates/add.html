@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if editing else 'Add' }} reading{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-7">
+<div class="card p-4">
+  <h1 class="h4 mb-3">{{ 'Edit monthly record' if editing else 'Add monthly reading' }}</h1>
+  <form method="post" novalidate id="entryForm"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="mb-3">
+      <label class="form-label" for="month">Billing month</label>
+      <input type="month" class="form-control" id="month" name="month" value="{{ form.month }}" required>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label d-block">How do you want to enter consumption?</label>
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="entry_mode" id="modeMeter" value="METER"
+               {{ 'checked' if form.entry_mode == 'METER' }}>
+        <label class="form-check-label" for="modeMeter">Meter readings</label></div>
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="entry_mode" id="modeDirect" value="DIRECT"
+               {{ 'checked' if form.entry_mode == 'DIRECT' }}>
+        <label class="form-check-label" for="modeDirect">Units from bill</label></div>
+    </div>
+
+    <div id="meterFields" class="row g-3 mb-3">
+      <div class="col-sm-6"><label class="form-label" for="prev_reading">Previous reading</label>
+        <input type="number" step="0.01" min="0" class="form-control" id="prev_reading" name="prev_reading" value="{{ form.prev_reading }}"></div>
+      <div class="col-sm-6"><label class="form-label" for="curr_reading">Current reading</label>
+        <input type="number" step="0.01" min="0" class="form-control" id="curr_reading" name="curr_reading" value="{{ form.curr_reading }}"></div>
+      <div class="col-12"><div class="alert alert-light border mb-0 py-2">
+        Units consumed (Unit Delta) = <strong id="deltaOut">&ndash;</strong></div></div>
+    </div>
+
+    <div id="directFields" class="mb-3">
+      <label class="form-label" for="units">Units consumed (kWh)</label>
+      <input type="number" step="0.01" min="0" class="form-control" id="units" name="units" value="{{ form.units }}">
+    </div>
+
+    <div class="mb-4">
+      <label class="form-label" for="notes">Notes <span class="text-muted">(optional)</span></label>
+      <input type="text" maxlength="200" class="form-control" id="notes" name="notes" value="{{ form.notes }}"
+             placeholder="e.g. guests visited, AC repaired">
+    </div>
+
+    <div class="d-flex gap-2">
+      <button class="btn btn-brand" type="submit">{{ 'Update' if editing else 'Save record' }}</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('records') }}">Cancel</a>
+    </div>
+  </form>
+</div></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const meter = document.getElementById('meterFields'), direct = document.getElementById('directFields');
+const prev = document.getElementById('prev_reading'), curr = document.getElementById('curr_reading');
+const out = document.getElementById('deltaOut');
+function sync() {
+  const isMeter = document.getElementById('modeMeter').checked;
+  meter.classList.toggle('d-none', !isMeter);
+  direct.classList.toggle('d-none', isMeter);
+}
+function delta() {
+  const p = parseFloat(prev.value), c = parseFloat(curr.value);
+  if (isNaN(p) || isNaN(c)) { out.textContent = '\u2013'; out.className = ''; return; }
+  if (c < p) { out.textContent = 'Current reading is lower than previous'; out.className = 'text-danger'; return; }
+  out.textContent = (c - p).toFixed(2) + ' units'; out.className = '';
+}
+document.querySelectorAll('[name=entry_mode]').forEach(r => r.addEventListener('change', sync));
+[prev, curr].forEach(e => e.addEventListener('input', delta));
+// Auto-fill previous reading from the earlier month's closing reading (new records only)
+{% if not editing %}
+document.getElementById('month').addEventListener('change', async e => {
+  const r = await fetch('/api/prev-reading?month=' + encodeURIComponent(e.target.value));
+  const j = await r.json();
+  if (j.prev_reading !== null) { prev.value = j.prev_reading; delta(); }
+});
+{% endif %}
+sync(); delta();
+</script>
+{% endblock %}

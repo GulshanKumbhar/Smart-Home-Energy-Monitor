@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Records{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h3 mb-0">Monthly records</h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('export_csv') }}">Export CSV</a>
+    <a class="btn btn-brand" href="{{ url_for('add_edit') }}">+ Add reading</a>
+  </div>
+</div>
+{% if not records %}
+  <div class="card p-4 text-center">
+    <p class="mb-2 text-muted">No records yet.</p>
+    <form method="post" action="{{ url_for('seed') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary">Load sample data</button></form>
+  </div>
+{% else %}
+<div class="card p-0"><div class="table-responsive">
+<table class="table table-hover mb-0">
+  <thead class="table-light"><tr>
+    <th>Month</th><th>Entry</th><th class="text-end">Prev</th><th class="text-end">Curr</th>
+    <th class="text-end">Units</th><th class="text-end">Change</th><th class="text-end">Est. bill (Rs)</th>
+    <th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for r in records %}
+    {% set older = records[loop.index] if not loop.last else none %}
+    <tr>
+      <td>{{ r.month|month_label }}{% if r.notes %}<div class="small text-muted">{{ r.notes }}</div>{% endif %}</td>
+      <td>{{ 'Meter' if r.entry_mode == 'METER' else 'Direct' }}</td>
+      <td class="text-end">{{ r.prev_reading|num if r.prev_reading is not none else '–' }}</td>
+      <td class="text-end">{{ r.curr_reading|num if r.curr_reading is not none else '–' }}</td>
+      <td class="text-end fw-semibold">{{ r.units|num }}</td>
+      <td class="text-end {{ 'up' if (r.change_pct or 0) > 0 else 'down' }}">
+        {% if r.change_pct is not none %}{{ '+' if r.change_pct > 0 }}{{ r.change_pct }}%{% else %}–{% endif %}</td>
+      <td class="text-end">{{ r.bill|money }}</td>
+      <td><span class="badge badge-{{ r.status }}" {% if r.alert %}title="{{ r.alert }}"{% endif %}>{{ r.status }}</span></td>
+      <td class="text-end text-nowrap">
+        {% if older %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('reports', a=older.month, b=r.month) }}">Compare</a>{% endif %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('add_edit', rec_id=r.id) }}">Edit</a>
+        <form class="d-inline" method="post" action="{{ url_for('delete', rec_id=r.id) }}"
+              onsubmit="return confirm('Delete the record for {{ r.month|month_label }}?');"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger">Delete</button></form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+<p class="small text-muted mt-2">
+  Status rules: <strong>HIGH</strong> = more than {{ st.threshold_percent|num }}% above the average of the previous 3 months;
+  <strong>RISING</strong> = up more than {{ st.threshold_percent|num }}% on last month;
+  <strong>DROP</strong> = down more than {{ st.threshold_percent|num }}%. Bills use the current tariff.
+</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h3 mb-0">Dashboard</h1>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if latest and prev %}<a class="btn btn-outline-secondary" href="{{ url_for('reports', a=prev.month, b=latest.month) }}">Compare with last month</a>{% endif %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('calculator') }}">Bill calculator</a>
+    <a class="btn btn-brand" href="{{ url_for('add_edit') }}">+ Add monthly reading</a>
+  </div>
+</div>
+
+{% if not latest %}
+  <div class="card p-5 text-center">
+    <h2 class="h5">Welcome! No electricity records yet.</h2>
+    <p class="text-muted">Add your first monthly reading, or load sample data to explore the system.</p>
+    <div class="d-flex justify-content-center gap-2">
+      <a class="btn btn-brand" href="{{ url_for('add_edit') }}">Add first record</a>
+      <form method="post" action="{{ url_for('seed') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary">Load sample data</button></form>
+    </div>
+  </div>
+{% else %}
+  {% for a in alerts[:1] %}
+    <div class="alert alert-{{ 'danger' if a.status == 'HIGH' else 'warning' }}">
+      <strong>{{ a.month|month_label }}:</strong> {{ a.alert }}
+      <a class="alert-link ms-2" href="{{ url_for('add_edit', rec_id=a.id) }}">Review entry</a> &middot;
+      <a class="alert-link" href="{{ url_for('records') }}">All records</a>
+    </div>
+  {% endfor %}
+
+  <section class="hero mb-3" aria-label="Latest month summary">
+    <div class="hero-gauge">
+      <svg viewBox="0 0 200 118" role="img" aria-label="{{ latest.units|num }} units used in {{ latest.month|month_label }}">
+        <path class="gauge-track" pathLength="100" d="M 20 100 A 80 80 0 0 1 180 100"/>
+        <path class="gauge-fill s-{{ latest.status }}" pathLength="100" style="--fill: {{ gauge.fill }}" d="M 20 100 A 80 80 0 0 1 180 100"/>
+        {% if gauge.x1 is defined %}<line class="gauge-avg" x1="{{ gauge.x1 }}" y1="{{ gauge.y1 }}" x2="{{ gauge.x2 }}" y2="{{ gauge.y2 }}"><title>Your recent average: {{ latest.avg_prev|num }} units</title></line>{% endif %}
+        <text class="gauge-units" x="100" y="92">{{ latest.units|num }}</text>
+        <text class="gauge-caption" x="100" y="110">units used{% if gauge.x1 is defined %} &middot; amber tick = your average{% endif %}</text>
+      </svg>
+    </div>
+    <div>
+      <h2>{{ latest.month|month_label }} estimated bill</h2>
+      <div class="amount"><small>Rs</small>{{ latest.bill|money }}</div>
+      <p>
+        {% if latest.avg_prev %}
+          {% set diff = ((latest.units / latest.avg_prev - 1) * 100)|round|int %}
+          {% if diff > 0 %}{{ diff }}% above{% elif diff < 0 %}{{ -diff }}% below{% else %}right on{% endif %}
+          your recent average of {{ latest.avg_prev|num }} units.
+        {% else %}Add a few more months and this card will show how you compare with your usual use.{% endif %}
+      </p>
+      <span class="badge badge-{{ latest.status }}">{{ latest.status }}</span>
+      <div class="hero-links mt-3">
+        <a href="{{ url_for('tariff_page') }}">Edit tariff</a>
+        <a href="{{ url_for('records') }}">All records</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card stat-card">
+      <div class="label">Change since last month</div>
+      <div class="value">{% if latest.change_pct is not none %}<span class="{{ 'up' if latest.change_pct > 0 else 'down' }}">{{ '+' if latest.change_pct > 0 }}{{ latest.change_pct }}%</span>{% else %}&ndash;{% endif %}</div>
+      <div class="small text-muted">{% if latest.bill_change is not none %}Bill {{ '+' if latest.bill_change > 0 }}{{ latest.bill_change|money }}{% else %}First record{% endif %}</div></div></div>
+    <div class="col-md-4"><div class="card stat-card">
+      <div class="label">Average per month</div>
+      <div class="value">{{ stats.avg_units|num }} <small>units</small></div>
+      <div class="small text-muted">Highest: {{ stats.peak_month|month_label }} ({{ stats.peak_units|num }})</div></div></div>
+    <div class="col-md-4"><div class="card stat-card">
+      <div class="label">Spent over {{ stats.months }} month{{ 's' if stats.months > 1 }}</div>
+      <div class="value"><small>Rs</small> {{ stats.total_bill|money }}</div>
+      <div class="small text-muted">Estimated from your tariff</div></div></div>
+  </div>
+
+  <div class="row g-3 mb-3" data-chart>
+    <div class="col-lg-8"><div class="card p-3">
+      <div class="d-flex justify-content-between"><h2 class="h6">Monthly consumption <span class="text-muted small">(red = high, amber = rising)</span></h2>
+        <a class="small" href="{{ url_for('reports') }}">Full reports &rarr;</a></div>
+      <div class="chart-box"><canvas id="unitsChart"></canvas></div></div></div>
+    <div class="col-lg-4"><div class="card p-3">
+      <h2 class="h6">Latest bill by slab</h2>
+      <div class="chart-box"><canvas id="slabChart"></canvas></div></div></div>
+    <div class="col-12"><div class="card p-3">
+      <h2 class="h6">Estimated bill trend</h2>
+      <div class="chart-box small"><canvas id="billChart"></canvas></div></div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6"><div class="card p-3 h-100">
+      <div class="d-flex justify-content-between"><h2 class="h6">Latest bill breakdown ({{ latest.month|month_label }})</h2>
+        <a class="small" href="{{ url_for('tariff_page') }}">Edit tariff</a></div>
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Slab (units)</th><th class="text-end">Units</th><th class="text-end">Rate</th><th class="text-end">Amount (Rs)</th></tr></thead>
+        <tbody>
+        {% for s in latest.bill_detail.slabs if s.units > 0 %}
+          <tr><td>{{ s.label }}</td><td class="text-end">{{ s.units|num }}</td><td class="text-end">{{ s.rate }}</td><td class="text-end">{{ s.amount|money }}</td></tr>
+        {% endfor %}
+          <tr><td colspan="3">Fixed charge</td><td class="text-end">{{ latest.bill_detail.fixed_charge|money }}</td></tr>
+          <tr><td colspan="3">Electricity duty ({{ st.duty_percent|num }}%)</td><td class="text-end">{{ latest.bill_detail.duty|money }}</td></tr>
+          <tr class="fw-semibold table-light"><td colspan="3">Total (estimated)</td><td class="text-end">{{ latest.bill_detail.total|money }}</td></tr>
+        </tbody>
+      </table></div></div>
+    <div class="col-lg-6"><div class="card p-3 h-100">
+      <h2 class="h6">Energy-saving suggestions</h2>
+      <ul class="tip-list mb-0">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul></div></div>
+  </div>
+{% endif %}
+{% endblock %}

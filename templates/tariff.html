@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Tariff{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Tariff configuration</h1>
+<div class="row g-3">
+<div class="col-lg-7"><div class="card p-4">
+  <p class="text-muted small">Define your slab rates. The values loaded by default are <strong>sample residential rates</strong> &mdash;
+  replace them with the rates printed on your own electricity bill. The last slab has no upper limit.
+  Saving re-estimates every stored bill (see <a href="{{ url_for('records') }}">Records</a>).</p>
+  <form method="post" id="tariffForm"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <table class="table table-sm align-middle" id="slabTable">
+      <thead><tr><th>#</th><th>From (units)</th><th>Up to (units)</th><th>Rate (Rs/unit)</th><th></th></tr></thead>
+      <tbody>
+      {% for lo, up, rate in slabs %}
+        <tr>
+          <td class="idx">{{ loop.index }}</td>
+          <td class="from">{{ lo|int + 1 if not loop.first else 0 }}</td>
+          <td><input type="number" step="1" min="1" class="form-control form-control-sm upper" name="upper"
+                     value="{{ up|int if up is not none else '' }}" {% if loop.last %}readonly placeholder="no limit"{% else %}required{% endif %}></td>
+          <td><input type="number" step="0.01" min="0" class="form-control form-control-sm" name="rate" value="{{ rate }}" required></td>
+          <td><button type="button" class="btn btn-sm btn-outline-danger rm">&times;</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="addSlab">+ Add slab</button>
+
+    <div class="row g-3 mb-3">
+      <div class="col-sm-4"><label class="form-label">Fixed charge (Rs/month)</label>
+        <input type="number" step="0.01" min="0" class="form-control" name="fixed_charge" value="{{ st.fixed_charge|num }}"></div>
+      <div class="col-sm-4"><label class="form-label">Electricity duty (%)</label>
+        <input type="number" step="0.01" min="0" max="100" class="form-control" name="duty_percent" value="{{ st.duty_percent|num }}"></div>
+      <div class="col-sm-4"><label class="form-label">High-usage alert threshold (%)</label>
+        <input type="number" step="1" min="1" max="500" class="form-control" name="threshold_percent" value="{{ st.threshold_percent|num }}"></div>
+    </div>
+    <div class="d-flex gap-2">
+      <button class="btn btn-brand" name="action" value="save">Save tariff</button>
+      <button class="btn btn-outline-secondary" name="action" value="reset" formnovalidate
+              onclick="return confirm('Reset tariff and settings to sample defaults?');">Reset to defaults</button>
+    </div>
+  </form>
+</div></div>
+
+<div class="col-lg-5"><div class="card p-4">
+  <h2 class="h6">Example: 250 units</h2>
+  <table class="table table-sm mb-0">
+    {% for s in preview.slabs if s.units > 0 %}
+      <tr><td>{{ s.units|num }} units &times; Rs {{ s.rate }}</td><td class="text-end">{{ s.amount|money }}</td></tr>
+    {% endfor %}
+    <tr><td>Fixed charge</td><td class="text-end">{{ preview.fixed_charge|money }}</td></tr>
+    <tr><td>Duty</td><td class="text-end">{{ preview.duty|money }}</td></tr>
+    <tr class="fw-semibold table-light"><td>Total</td><td class="text-end">Rs {{ preview.total|money }}</td></tr>
+  </table>
+</div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const tbody = document.querySelector('#slabTable tbody');
+function renumber() {
+  const rows = [...tbody.querySelectorAll('tr')];
+  rows.forEach((tr, i) => {
+    tr.querySelector('.idx').textContent = i + 1;
+    const last = i === rows.length - 1;
+    const up = tr.querySelector('.upper');
+    up.readOnly = last; up.required = !last;
+    up.placeholder = last ? 'no limit' : '';
+    if (last) up.value = '';
+    tr.querySelector('.rm').disabled = rows.length === 1;
+  });
+  refreshFrom();
+}
+function refreshFrom() {
+  let lower = 0;
+  [...tbody.querySelectorAll('tr')].forEach((tr, i) => {
+    tr.querySelector('.from').textContent = i === 0 ? 0 : lower + 1;
+    const v = parseFloat(tr.querySelector('.upper').value);
+    if (!isNaN(v)) lower = v;
+  });
+}
+document.getElementById('addSlab').addEventListener('click', () => {
+  const last = tbody.querySelector('tr:last-child');
+  const clone = last.cloneNode(true);
+  clone.querySelector('[name=rate]').value = '';
+  last.querySelector('.upper').value = '';
+  tbody.appendChild(clone);
+  renumber();
+  last.querySelector('.upper').focus();
+});
+tbody.addEventListener('click', e => {
+  if (e.target.classList.contains('rm') && tbody.children.length > 1) {
+    e.target.closest('tr').remove(); renumber();
+  }
+});
+tbody.addEventListener('input', refreshFrom);
+renumber();
+</script>
+{% endblock %}
